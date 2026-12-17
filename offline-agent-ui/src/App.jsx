@@ -1,15 +1,13 @@
-import React, { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
-import { Send, Bot, User, Terminal, Loader2, Mail, LogOut, Sparkles, Plus, Image as ImageIcon, Video, FileText, X } from 'lucide-react';
+import { Send, Bot, User, Loader2, Mail, LogOut, Sparkles, Plus, Image as ImageIcon, FileText, X } from 'lucide-react';
+import { sendChatRequest } from './api.js';
 import './App.css';
-
-const API_URL = 'http://localhost:3001';
 
 export default function App() {
   const [isLoadingSplash, setIsLoadingSplash] = useState(true);
   const [user, setUser] = useState(localStorage.getItem('agent_user') || null);
   const [emailInput, setEmailInput] = useState('');
-  const [nameInput, setNameInput] = useState('');
   
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
@@ -20,7 +18,6 @@ export default function App() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
   const photoInputRef = useRef(null);
-  const videoInputRef = useRef(null);
   const docInputRef = useRef(null);
   const menuRef = useRef(null);
   const messagesEndRef = useRef(null);
@@ -43,21 +40,12 @@ export default function App() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const handleLogin = async (e) => {
+  const handleLogin = (e) => {
     e.preventDefault();
-    if (!emailInput.includes('@gmail.com') && !emailInput.includes('@')) return;
-
-    try {
-      await fetch(`${API_URL}/auth/google`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: emailInput, name: nameInput || 'User' })
-      });
-      localStorage.setItem('agent_user', emailInput);
-      setUser(emailInput);
-    } catch (err) {
-      console.error("Login error", err);
-    }
+    const email = emailInput.trim();
+    if (!email) return;
+    localStorage.setItem('agent_user', email);
+    setUser(email);
   };
 
   const handleLogout = () => {
@@ -69,7 +57,7 @@ export default function App() {
     const file = e.target.files[0];
     if (file) {
       setSelectedFile(file);
-      setFileType(type);
+      setFileType(file.type.startsWith('image/') ? 'image' : type);
       if (type === 'image') {
         setFilePreview(URL.createObjectURL(file));
       } else {
@@ -113,23 +101,13 @@ export default function App() {
     setIsProcessing(true);
 
     try {
-      const formData = new FormData();
-      formData.append('message', userMessageText);
-      formData.append('userEmail', user);
-      if (currentFile) {
-        formData.append('file', currentFile);
-      }
-
-      const response = await fetch(`${API_URL}/chat`, {
-        method: 'POST',
-        body: formData,
-      });
-      const data = await response.json();
+      const data = await sendChatRequest(userMessageText, messages, currentFile);
       setMessages([...currentHistory, { role: 'agent', content: data.reply }]);
     } catch (error) {
-      setMessages([...currentHistory, { role: 'agent', content: '**Error:** Connection lost.' }]);
+      setMessages([...currentHistory, { role: 'agent', content: `**Error:** ${error.message}` }]);
+    } finally {
+      setIsProcessing(false);
     }
-    setIsProcessing(false);
   };
 
   if (isLoadingSplash) {
@@ -152,25 +130,18 @@ export default function App() {
           <div className="login-sparkle-badge">
             <Sparkles size={28} />
           </div>
-          <h2>Welcome to Offline Agent</h2>
-          <p>Sign in with your Gmail to sync your local memory.</p>
+          <h2>Welcome to Multimodal AI Agent</h2>
+          <p>Continue with your email. No account is created; your chat stays in this browser session.</p>
           <form onSubmit={handleLogin} className="login-form">
             <input
-              type="text"
-              placeholder="Your Name"
-              value={nameInput}
-              onChange={(e) => setNameInput(e.target.value)}
-              required
-            />
-            <input
               type="email"
-              placeholder="name@gmail.com"
+              placeholder="you@example.com"
               value={emailInput}
               onChange={(e) => setEmailInput(e.target.value)}
               required
             />
             <button type="submit" className="login-btn">
-              <Mail size={16} /> Continue with Gmail
+              <Mail size={16} /> Continue
             </button>
           </form>
         </div>
@@ -183,7 +154,7 @@ export default function App() {
       <header className="dashboard-header">
         <div className="header-title">
           <Sparkles className="sparkle-icon" size={20} />
-          <h2>Offline Agent (Multimodal Vision)</h2>
+          <h2>Multimodal AI Agent</h2>
         </div>
         <div className="user-profile-bar">
           <span className="user-email">{user}</span>
@@ -200,7 +171,7 @@ export default function App() {
               <Sparkles size={36} />
             </div>
             <h1>Where should we start?</h1>
-            <p>Click the plus button to upload photos, videos, or files.</p>
+            <p>Ask a question or upload an image or PDF.</p>
           </div>
         ) : (
           messages.map((msg, index) => (
@@ -230,7 +201,7 @@ export default function App() {
             <div className="message-icon"><Bot size={16} /></div>
             <div className="message-content agent loading-state">
               <Loader2 className="spin-icon" size={16} />
-              <span>Analyzing locally with LLaVA...</span>
+              <span>Thinking with Gemini...</span>
             </div>
           </div>
         )}
@@ -251,9 +222,8 @@ export default function App() {
 
         <form onSubmit={handleSubmit} className="command-bar-pill">
           {/* Hidden Inputs */}
-          <input type="file" accept="image/*" ref={photoInputRef} onChange={(e) => handleFileSelect(e, 'image')} style={{ display: 'none' }} />
-          <input type="file" accept="video/*" ref={videoInputRef} onChange={(e) => handleFileSelect(e, 'video')} style={{ display: 'none' }} />
-          <input type="file" accept=".pdf,.txt,.doc,.docx,.csv" ref={docInputRef} onChange={(e) => handleFileSelect(e, 'file')} style={{ display: 'none' }} />
+          <input type="file" accept="image/jpeg,image/png,image/webp" ref={photoInputRef} onChange={(e) => handleFileSelect(e, 'image')} style={{ display: 'none' }} />
+          <input type="file" accept="application/pdf,.pdf" ref={docInputRef} onChange={(e) => handleFileSelect(e, 'file')} style={{ display: 'none' }} />
 
           {/* Plus Button with Click Toggle Menu */}
           <div className="plus-menu-container" ref={menuRef}>
@@ -271,11 +241,8 @@ export default function App() {
                 <button type="button" onClick={() => photoInputRef.current?.click()}>
                   <ImageIcon size={16} /> Photos
                 </button>
-                <button type="button" onClick={() => videoInputRef.current?.click()}>
-                  <Video size={16} /> Videos
-                </button>
                 <button type="button" onClick={() => docInputRef.current?.click()}>
-                  <FileText size={16} /> Files
+                  <FileText size={16} /> PDF
                 </button>
               </div>
             )}

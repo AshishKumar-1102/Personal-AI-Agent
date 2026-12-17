@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: multimodal-ai-agent
+    runtime: node
+    plan: free
+    buildCommand: npm --prefix agent-backend ci && npm --prefix offline-agent-ui ci && npm --prefix offline-agent-ui run build
+    startCommand: npm --prefix agent-backend start
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash

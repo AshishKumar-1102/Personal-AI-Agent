@@ -1,9 +1,12 @@
 const fs = require('fs');
 
-// PASTE YOUR FREE TAVILY API KEY HERE:
-const API_KEY = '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';
+const API_KEY = process.env.TAVILY_API_KEY;
 
 async function syncLatestData() {
+  if (!API_KEY) {
+    throw new Error('Set TAVILY_API_KEY in the environment before running this script.');
+  }
+
   console.log("Fetching latest real-time data using Tavily API...");
 
   try {
@@ -18,6 +21,9 @@ async function syncLatestData() {
       })
     });
 
+    if (!response.ok) {
+      throw new Error(`Tavily API responded with status ${response.status}`);
+    }
     const data = await response.json();
     
     // Extract both AI summary and search result snippets

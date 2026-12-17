@@ -1,25 +1,20 @@
-const API_URL = 'http://localhost:3001';
-
-export const sendChatRequest = async (message, history) => {
-  try {
-    const response = await fetch(`${API_URL}/chat`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ message, history }), 
-    });
-
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
-    }
-
-    return await response.json();
-  } catch (error) {
-    console.error("API Error:", error);
-    return { 
-      reply: "**Error:** Could not connect to the local inference engine. Verify your Node.js backend is running.",
-      error: true 
-    };
+export const sendChatRequest = async (message, history, file) => {
+  const formData = new FormData();
+  formData.append('message', message);
+  formData.append('history', JSON.stringify(
+    history.slice(-20).map(({ role, content }) => ({ role, content })),
+  ));
+  if (file) {
+    formData.append('file', file);
   }
+
+  const response = await fetch('/api/chat', {
+    method: 'POST',
+    body: formData,
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(data.error || `Request failed with status ${response.status}.`);
+  }
+  return data;
 };
